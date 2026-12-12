@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
 @Component({
-  selector: 'app-emitir',
+  selector: 'app-home',
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   template: `
@@ -85,7 +85,7 @@ import { Router, RouterLink } from '@angular/router';
     `,
   ],
 })
-export class EmitirComponent {
+export class HomeComponent {
   private readonly router = inject(Router);
   codigo = '';
 

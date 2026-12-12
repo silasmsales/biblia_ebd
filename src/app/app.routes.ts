@@ -5,10 +5,10 @@ import { AdminLoginComponent } from './pages/admin-login/admin-login.component';
 import { AdminPainelComponent } from './pages/admin-painel/admin-painel.component';
 import { AdminResgatarComponent } from './pages/admin-resgatar/admin-resgatar.component';
 import { CupomComponent } from './pages/cupom/cupom.component';
-import { EmitirComponent } from './pages/emitir/emitir.component';
+import { HomeComponent } from './pages/home/home.component';
 
 export const routes: Routes = [
-  { path: '', component: EmitirComponent },
+  { path: '', component: HomeComponent },
   { path: 'cupom/:codigo', component: CupomComponent },
   { path: 'admin', redirectTo: 'admin/resgatar', pathMatch: 'full' },
   { path: 'admin/login', component: AdminLoginComponent },
