@@ -1,8 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { SupabaseService } from '../../core/supabase.service';
 
 @Component({
   selector: 'app-emitir',
@@ -13,69 +12,33 @@ import { SupabaseService } from '../../core/supabase.service';
       <div class="container">
         <header class="brand-header">
           <span class="brand-badge">ADTAg • EBD</span>
-          <h1>Retirada de Bíblias</h1>
-          <p>Preencha seus dados para gerar seu cupom individual</p>
+          <h1>Distribuição de Bíblias</h1>
+          <p>Apresente seu cupom impresso após a EBD para retirar sua Bíblia.</p>
         </header>
 
         <section class="card">
-          <form (ngSubmit)="submit()" novalidate>
+          <form (ngSubmit)="consultar()">
             <div class="field">
-              <label for="nome">Nome completo</label>
+              <label for="codigo">Consultar Cupom pelo Código</label>
               <input
-                id="nome"
-                name="nome"
+                id="codigo"
+                name="codigo"
                 type="text"
-                [(ngModel)]="nome"
-                placeholder="Ex: Maria Oliveira"
-                autocomplete="name"
+                [(ngModel)]="codigo"
+                placeholder="Ex: A1B2C3D4"
+                autocomplete="off"
                 required
               />
             </div>
 
-            <div class="field">
-              <label for="telefone">Telefone (WhatsApp)</label>
-              <input
-                id="telefone"
-                name="telefone"
-                type="tel"
-                inputmode="tel"
-                [ngModel]="telefone"
-                (ngModelChange)="onPhoneChange($event)"
-                placeholder="(00) 00000-0000"
-                autocomplete="tel"
-                maxlength="15"
-                required
-              />
-            </div>
-
-            <div class="field">
-              <label for="congregacao">Congregação</label>
-              <input
-                id="congregacao"
-                name="congregacao"
-                type="text"
-                [(ngModel)]="congregacao"
-                placeholder="Ex: Sede, Setor Norte..."
-                required
-              />
-            </div>
-
-            @if (erro()) {
-              <p class="error-msg" role="alert">{{ erro() }}</p>
-            }
-
-            <button class="btn btn-primary" type="submit" [disabled]="loading()">
-              {{ loading() ? 'Gerando cupom...' : 'Gerar Meu Cupom' }}
+            <button class="btn btn-primary" type="submit">
+              Verificar Status do Cupom
             </button>
           </form>
-
-          <p class="hint">
-            Cada pessoa deve gerar seu próprio cupom no seu celular.
-          </p>
         </section>
 
         <footer class="footer-link">
-          <a routerLink="/admin">Área da Equipe</a>
+          <a routerLink="/admin">Área Administrativa (Equipe)</a>
         </footer>
       </div>
     </main>
@@ -91,7 +54,6 @@ import { SupabaseService } from '../../core/supabase.service';
       label {
         font-size: 14px;
         font-weight: 700;
-        color: var(--text);
       }
       input {
         width: 100%;
@@ -100,35 +62,20 @@ import { SupabaseService } from '../../core/supabase.service';
         border-radius: 12px;
         border: 1.5px solid var(--border);
         background: #f8fafc;
-        color: var(--text);
+        text-transform: uppercase;
         outline: none;
-        transition: border-color 0.15s ease, background-color 0.15s ease;
       }
       input:focus {
         border-color: var(--accent);
         background: #ffffff;
       }
-      .error-msg {
-        margin: 0 0 12px;
-        padding: 10px 12px;
-        border-radius: 10px;
-        background: var(--danger-bg);
-        color: var(--danger);
-        font-size: 14px;
-        font-weight: 600;
-      }
-      .hint {
-        margin: 14px 0 0;
-        text-align: center;
-        font-size: 12px;
-        color: var(--muted);
-      }
       .footer-link {
-        margin-top: 20px;
+        margin-top: 24px;
         text-align: center;
       }
       .footer-link a {
-        font-size: 13px;
+        font-size: 14px;
+        font-weight: 600;
         color: var(--muted);
         text-decoration: none;
       }
@@ -138,65 +85,13 @@ import { SupabaseService } from '../../core/supabase.service';
     `,
   ],
 })
-export class EmitirComponent implements OnInit {
-  private readonly supabase = inject(SupabaseService);
+export class EmitirComponent {
   private readonly router = inject(Router);
+  codigo = '';
 
-  nome = '';
-  telefone = '';
-  congregacao = '';
-
-  loading = signal(false);
-  erro = signal('');
-
-  ngOnInit(): void {
-    const existingCode = this.supabase.getLocalCouponCode();
-    if (existingCode) {
-      this.router.navigate(['/cupom', existingCode], { replaceUrl: true });
-    }
-  }
-
-  onPhoneChange(value: string): void {
-    const digits = value.replace(/\D/g, '').slice(0, 11);
-    if (digits.length <= 2) {
-      this.telefone = digits;
-    } else if (digits.length <= 6) {
-      this.telefone = `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
-    } else if (digits.length <= 10) {
-      this.telefone = `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
-    } else {
-      this.telefone = `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
-    }
-  }
-
-  async submit(): Promise<void> {
-    this.erro.set('');
-    const nome = this.nome.trim();
-    const digits = this.telefone.replace(/\D/g, '');
-    const congregacao = this.congregacao.trim();
-
-    if (nome.length < 2) {
-      this.erro.set('Informe seu nome completo.');
-      return;
-    }
-    if (digits.length < 10) {
-      this.erro.set('Informe um telefone válido com DDD.');
-      return;
-    }
-    if (congregacao.length < 2) {
-      this.erro.set('Informe sua congregação.');
-      return;
-    }
-
-    this.loading.set(true);
-    try {
-      const cupom = await this.supabase.emitirCupom(nome, this.telefone.trim(), congregacao);
-      await this.router.navigate(['/cupom', cupom.codigo], { replaceUrl: true });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Não foi possível gerar o cupom.';
-      this.erro.set(msg);
-    } finally {
-      this.loading.set(false);
-    }
+  async consultar(): Promise<void> {
+    const clean = this.codigo.trim().toUpperCase();
+    if (!clean) return;
+    await this.router.navigate(['/cupom', clean]);
   }
 }

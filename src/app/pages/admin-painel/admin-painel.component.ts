@@ -14,31 +14,38 @@ import { SupabaseService } from '../../core/supabase.service';
       <div class="container-wide">
         <nav class="admin-nav">
           <a class="nav-tab" routerLink="/admin/resgatar">Entregar</a>
-          <a class="nav-tab active" routerLink="/admin/painel">Painel ao Vivo</a>
+          <a class="nav-tab active" routerLink="/admin/painel">Painel</a>
+          <a class="nav-tab" routerLink="/admin/imprimir">Imprimir A4</a>
           <button class="nav-logout" type="button" (click)="sair()">Sair</button>
         </nav>
 
         @if (stats(); as s) {
           <section class="stats-grid">
             <div class="stat-card">
-              <span class="stat-label">Emitidos até agora</span>
-              <strong class="stat-value">{{ s.total_emitidos }}</strong>
-              <span class="stat-sub">Atualizado às {{ formatHora(s.atualizado_em) }}</span>
-            </div>
-            <div class="stat-card">
-              <span class="stat-label">Bíblias Entregues</span>
-              <strong class="stat-value">{{ s.total_resgatados }} / 600</strong>
+              <span class="stat-label">Entregues no Dia</span>
+              <strong class="stat-value">{{ s.total_resgatados_dia }} / 600</strong>
               <div class="progress-bar">
                 <div
                   class="progress-fill"
-                  [style.width.%]="Math.min(100, (s.total_resgatados / 600) * 100)"
+                  [style.width.%]="Math.min(100, (s.total_resgatados_dia / 600) * 100)"
                 ></div>
               </div>
             </div>
+
             <div class="stat-card">
-              <span class="stat-label">Lista de Espera (601+)</span>
-              <strong class="stat-value warning">{{ s.total_lista_espera }}</strong>
-              <span class="stat-sub">Para entrega posterior</span>
+              <span class="stat-label">Entrega Posterior (601–1000)</span>
+              <strong class="stat-value warning">
+                {{ s.total_resgatados_posterior }} / 400
+              </strong>
+              <span class="stat-sub">Atualizado às {{ formatHora(s.atualizado_em) }}</span>
+            </div>
+
+            <div class="stat-card">
+              <span class="stat-label">Total Gerado</span>
+              <strong class="stat-value">{{ s.total_gerados }}</strong>
+              <span class="stat-sub">
+                {{ s.total_entrega_lote }} hoje • {{ s.total_posterior_lote }} posterior
+              </span>
             </div>
           </section>
         }
@@ -68,15 +75,15 @@ import { SupabaseService } from '../../core/supabase.service';
                 [class.active]="filtro() === 'resgatado'"
                 (click)="mudarFiltro('resgatado')"
               >
-                Entregues
+                Resgatados
               </button>
               <button
                 type="button"
                 class="chip"
-                [class.active]="filtro() === 'lista_espera'"
-                (click)="mudarFiltro('lista_espera')"
+                [class.active]="filtro() === 'posterior'"
+                (click)="mudarFiltro('posterior')"
               >
-                Lista de Espera
+                Posterior (601+)
               </button>
             </div>
 
@@ -90,7 +97,7 @@ import { SupabaseService } from '../../core/supabase.service';
             type="search"
             [ngModel]="busca()"
             (ngModelChange)="busca.set($event)"
-            placeholder="Buscar por nome, nº sequencial ou congregação..."
+            placeholder="Buscar por nº sequencial ou código..."
           />
 
           @if (carregando()) {
@@ -99,30 +106,35 @@ import { SupabaseService } from '../../core/supabase.service';
             <p class="empty-msg">Nenhum cupom encontrado.</p>
           } @else {
             <div class="coupon-list">
-              @for (c of cuponsFiltrados(); track c.codigo) {
+              @for (c of cuponsFiltrados().slice(0, 120); track c.sequencial) {
                 <div class="coupon-row">
                   <div class="row-left">
                     <span class="row-seq">#{{ formatSeq(c.sequencial) }}</span>
                     <div>
-                      <div class="row-name">{{ c.nome }}</div>
+                      <div class="row-code">{{ c.codigo }}</div>
                       <div class="row-meta">
-                        {{ c.congregacao }}
-                        @if (c.telefone) {
-                          • {{ c.telefone }}
+                        {{ c.tipo === 'entrega' ? 'Lote Dia (1–600)' : 'Posterior (601–1000)' }}
+                        @if (c.resgatado_em) {
+                          • Resgatado às {{ formatHora(c.resgatado_em) }}
                         }
                       </div>
                     </div>
                   </div>
                   <div class="row-right">
-                    @if (c.tipo === 'lista_espera') {
-                      <span class="badge badge-wait">Espera</span>
-                    } @else if (c.status === 'resgatado') {
-                      <span class="badge badge-done">Entregue</span>
+                    @if (c.status === 'resgatado') {
+                      <span class="badge badge-done">Resgatado</span>
+                    } @else if (c.tipo === 'posterior') {
+                      <span class="badge badge-wait">Posterior</span>
                     } @else {
-                      <span class="badge badge-open">Pendente</span>
+                      <span class="badge badge-open">Disponível</span>
                     }
                   </div>
                 </div>
+              }
+              @if (cuponsFiltrados().length > 120) {
+                <p class="more-hint">
+                  Exibindo os primeiros 120 de {{ cuponsFiltrados().length }} cupons. Use a busca para localizar um específico.
+                </p>
               }
             </div>
           }
@@ -135,18 +147,18 @@ import { SupabaseService } from '../../core/supabase.service';
       .admin-nav {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         margin-bottom: 12px;
       }
       .nav-tab {
         flex: 1;
         text-align: center;
-        padding: 10px 12px;
+        padding: 10px 8px;
         border-radius: 10px;
         background: #e2e8f0;
         color: var(--text);
         font-weight: 700;
-        font-size: 14px;
+        font-size: 13px;
         text-decoration: none;
       }
       .nav-tab.active {
@@ -245,10 +257,12 @@ import { SupabaseService } from '../../core/supabase.service';
         background: #f8fafc;
         margin-bottom: 12px;
       }
-      .empty-msg {
+      .empty-msg,
+      .more-hint {
         text-align: center;
         color: var(--muted);
-        padding: 20px 0;
+        font-size: 13px;
+        padding: 14px 0;
       }
       .coupon-list {
         display: flex;
@@ -280,10 +294,10 @@ import { SupabaseService } from '../../core/supabase.service';
         border-radius: 8px;
         flex-shrink: 0;
       }
-      .row-name {
-        font-weight: 700;
+      .row-code {
+        font-family: monospace;
+        font-weight: 800;
         font-size: 15px;
-        word-break: break-word;
       }
       .row-meta {
         font-size: 12px;
@@ -318,7 +332,7 @@ export class AdminPainelComponent implements OnInit, OnDestroy {
 
   stats = signal<Estatisticas | null>(null);
   cupons = signal<Cupom[]>([]);
-  filtro = signal<'todos' | 'pendente' | 'resgatado' | 'lista_espera'>('todos');
+  filtro = signal<'todos' | 'pendente' | 'resgatado' | 'posterior'>('todos');
   busca = signal('');
   carregando = signal(true);
 
@@ -328,9 +342,9 @@ export class AdminPainelComponent implements OnInit, OnDestroy {
     if (!q) return list;
     return list.filter(
       (c) =>
-        c.nome.toLowerCase().includes(q) ||
-        c.congregacao.toLowerCase().includes(q) ||
-        String(c.sequencial).includes(q),
+        c.codigo.toLowerCase().includes(q) ||
+        String(c.sequencial).includes(q) ||
+        this.formatSeq(c.sequencial).includes(q),
     );
   });
 
@@ -369,14 +383,14 @@ export class AdminPainelComponent implements OnInit, OnDestroy {
     }
   }
 
-  async mudarFiltro(f: 'todos' | 'pendente' | 'resgatado' | 'lista_espera'): Promise<void> {
+  async mudarFiltro(f: 'todos' | 'pendente' | 'resgatado' | 'posterior'): Promise<void> {
     this.filtro.set(f);
     this.carregando.set(true);
     await this.atualizarTudo();
   }
 
   formatSeq(seq: number): string {
-    return String(seq).padStart(3, '0');
+    return String(seq).padStart(4, '0');
   }
 
   formatHora(iso?: string | null): string {
@@ -389,32 +403,12 @@ export class AdminPainelComponent implements OnInit, OnDestroy {
 
   exportarCsv(): void {
     const rows = this.cuponsFiltrados();
-    const header = [
-      'Sequencial',
-      'Nome',
-      'Telefone',
-      'Congregacao',
-      'Tipo',
-      'Status',
-      'EmitidoEm',
-      'ResgatadoEm',
-    ];
+    const header = ['Sequencial', 'Codigo', 'Lote', 'Status', 'ResgatadoEm'];
     const escape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const lines = [
       header.join(','),
       ...rows.map((r) =>
-        [
-          r.sequencial,
-          r.nome,
-          r.telefone ?? '',
-          r.congregacao,
-          r.tipo,
-          r.status,
-          r.emitido_em,
-          r.resgatado_em ?? '',
-        ]
-          .map(escape)
-          .join(','),
+        [r.sequencial, r.codigo, r.tipo, r.status, r.resgatado_em ?? ''].map(escape).join(','),
       ),
     ];
     const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });

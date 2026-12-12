@@ -10,7 +10,7 @@ Aplicação **mobile-first** em Angular (GitHub Pages) + Supabase para emissão 
    - Para alterar a senha depois, execute no SQL Editor:
      ```sql
      update public.app_config
-     set value = encode(digest('NOVA_SENHA', 'sha256'), 'hex')
+     set value = encode(extensions.digest('NOVA_SENHA', 'sha256'), 'hex')
      where key = 'admin_hash';
      ```
 

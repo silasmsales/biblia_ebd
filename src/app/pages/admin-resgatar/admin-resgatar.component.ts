@@ -15,26 +15,46 @@ import { SupabaseService } from '../../core/supabase.service';
       <div class="container">
         <nav class="admin-nav">
           <a class="nav-tab active" routerLink="/admin/resgatar">Entregar</a>
-          <a class="nav-tab" routerLink="/admin/painel">Painel ao Vivo</a>
+          <a class="nav-tab" routerLink="/admin/painel">Painel</a>
+          <a class="nav-tab" routerLink="/admin/imprimir">Imprimir A4</a>
           <button class="nav-logout" type="button" (click)="sair()">Sair</button>
         </nav>
 
         @if (stats(); as s) {
           <div class="mini-stats">
             <div>
-              <span>Entregues</span>
-              <strong>{{ s.total_resgatados }} / 600</strong>
+              <span>No Dia</span>
+              <strong>{{ s.total_resgatados_dia }} / 600</strong>
             </div>
             <div>
-              <span>Emitidos</span>
-              <strong>{{ s.total_emitidos }}</strong>
+              <span>Posterior</span>
+              <strong>{{ s.total_resgatados_posterior }} / 400</strong>
             </div>
             <div>
-              <span>Espera</span>
-              <strong>{{ s.total_lista_espera }}</strong>
+              <span>Gerados</span>
+              <strong>{{ s.total_gerados }}</strong>
             </div>
           </div>
         }
+
+        <div class="mode-switch">
+          <button
+            type="button"
+            class="mode-btn"
+            [class.active]="!permitirPosterior()"
+            (click)="permitirPosterior.set(false)"
+          >
+            Dia do Evento (1–600)
+          </button>
+          <button
+            type="button"
+            class="mode-btn mode-post"
+            [class.active]="permitirPosterior()"
+            (click)="permitirPosterior.set(true)"
+          >
+            Entrega Posterior (601–1000)
+          </button>
+        </div>
 
         <section class="card scanner-card">
           <div class="scanner-header">
@@ -54,15 +74,14 @@ import { SupabaseService } from '../../core/supabase.service';
             <p class="cam-error">{{ cameraErro() }}</p>
           }
 
-          <div class="divider"><span>ou digite o número sequencial</span></div>
+          <div class="divider"><span>ou digite o nº sequencial / código</span></div>
 
           <form class="manual-form" (ngSubmit)="resgatarManual()">
             <input
               type="text"
-              inputmode="numeric"
               [(ngModel)]="sequencialInput"
               name="sequencialInput"
-              placeholder="Ex: 42"
+              placeholder="Ex: 42 ou A1B2C3D4"
               autocomplete="off"
             />
             <button class="btn btn-accent" type="submit" [disabled]="processando()">
@@ -76,7 +95,7 @@ import { SupabaseService } from '../../core/supabase.service';
         <div
           class="result-overlay"
           [class.res-success]="res.motivo === 'resgatado'"
-          [class.res-warning]="res.motivo === 'lista_espera'"
+          [class.res-warning]="res.motivo === 'lote_posterior'"
           [class.res-danger]="res.motivo === 'ja_resgatado' || res.motivo === 'nao_encontrado'"
         >
           <div class="result-card">
@@ -84,28 +103,25 @@ import { SupabaseService } from '../../core/supabase.service';
               <div class="res-icon">✅</div>
               <h2>ENTREGAR BÍBLIA</h2>
               <div class="res-seq">#{{ formatSeq(res.cupom.sequencial) }}</div>
-              <p class="res-name">{{ res.cupom.nome }}</p>
-              <p class="res-sub">{{ res.cupom.congregacao }}</p>
+              <p class="res-sub">Código: {{ res.cupom.codigo }}</p>
             } @else if (res.motivo === 'ja_resgatado' && res.cupom) {
               <div class="res-icon">❌</div>
               <h2>JÁ RESGATADO</h2>
               <div class="res-seq">#{{ formatSeq(res.cupom.sequencial) }}</div>
-              <p class="res-name">{{ res.cupom.nome }}</p>
               <p class="res-sub">
                 Entregue às {{ formatHora(res.cupom.resgatado_em) }}
               </p>
-            } @else if (res.motivo === 'lista_espera' && res.cupom) {
+            } @else if (res.motivo === 'lote_posterior' && res.cupom) {
               <div class="res-icon">📋</div>
-              <h2>LISTA DE ESPERA</h2>
+              <h2>RETIRADA POSTERIOR</h2>
               <div class="res-seq">#{{ formatSeq(res.cupom.sequencial) }}</div>
-              <p class="res-name">{{ res.cupom.nome }}</p>
               <p class="res-sub">
-                Cupom fora do lote imediato de 600. Aguardar entrega posterior.
+                Cupom do lote 601–1000. Guarde para a entrega posterior.
               </p>
             } @else {
               <div class="res-icon">⚠️</div>
               <h2>NÃO ENCONTRADO</h2>
-              <p class="res-sub">Verifique o número ou QR Code e tente novamente.</p>
+              <p class="res-sub">Verifique o número, código ou QR Code e tente novamente.</p>
             }
 
             <button class="btn btn-next" type="button" (click)="proximo()">
@@ -121,18 +137,18 @@ import { SupabaseService } from '../../core/supabase.service';
       .admin-nav {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         margin-bottom: 12px;
       }
       .nav-tab {
         flex: 1;
         text-align: center;
-        padding: 10px 12px;
+        padding: 10px 6px;
         border-radius: 10px;
         background: #e2e8f0;
         color: var(--text);
         font-weight: 700;
-        font-size: 14px;
+        font-size: 13px;
         text-decoration: none;
       }
       .nav-tab.active {
@@ -154,7 +170,7 @@ import { SupabaseService } from '../../core/supabase.service';
         display: grid;
         grid-template-columns: repeat(3, 1fr);
         gap: 8px;
-        margin-bottom: 12px;
+        margin-bottom: 10px;
       }
       .mini-stats > div {
         background: #ffffff;
@@ -172,8 +188,34 @@ import { SupabaseService } from '../../core/supabase.service';
       }
       .mini-stats strong {
         display: block;
-        font-size: 17px;
+        font-size: 16px;
         margin-top: 2px;
+      }
+      .mode-switch {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        margin-bottom: 12px;
+      }
+      .mode-btn {
+        min-height: 40px;
+        border-radius: 10px;
+        border: 1.5px solid var(--border);
+        background: #ffffff;
+        color: var(--text);
+        font-size: 12px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+      .mode-btn.active {
+        background: var(--success);
+        color: #ffffff;
+        border-color: var(--success);
+      }
+      .mode-btn.mode-post.active {
+        background: var(--warning);
+        color: #ffffff;
+        border-color: var(--warning);
       }
       .scanner-header {
         display: flex;
@@ -230,13 +272,14 @@ import { SupabaseService } from '../../core/supabase.service';
         border-radius: 12px;
         border: 1.5px solid var(--border);
         background: #f8fafc;
-        font-size: 20px;
+        font-size: 18px;
         font-weight: 800;
         text-align: center;
+        text-transform: uppercase;
       }
       .manual-form .btn {
         width: auto;
-        min-width: 120px;
+        min-width: 116px;
       }
       .result-overlay {
         position: fixed;
@@ -282,11 +325,6 @@ import { SupabaseService } from '../../core/supabase.service';
         padding: 8px 20px;
         border-radius: 14px;
       }
-      .res-name {
-        margin: 4px 0 0;
-        font-size: 22px;
-        font-weight: 800;
-      }
       .res-sub {
         margin: 0;
         font-size: 16px;
@@ -309,6 +347,7 @@ export class AdminResgatarComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
 
   sequencialInput = '';
+  permitirPosterior = signal(false);
   cameraAtiva = signal(false);
   cameraErro = signal('');
   processando = signal(false);
@@ -363,13 +402,13 @@ export class AdminResgatarComponent implements OnInit, OnDestroy {
           void this.processarIdentificador(decodedText);
         },
         () => {
-          // Ignora frames sem QR Code
+          // Ignora frames sem QR
         },
       );
     } catch {
       this.cameraAtiva.set(false);
       this.cameraErro.set(
-        'Não foi possível abrir a câmera. Use o campo numérico abaixo ou verifique a permissão.',
+        'Não foi possível abrir a câmera. Use o campo abaixo ou verifique a permissão.',
       );
     }
   }
@@ -382,7 +421,7 @@ export class AdminResgatarComponent implements OnInit, OnDestroy {
         }
         this.scanner.clear();
       } catch {
-        // Ignora erro ao encerrar câmera
+        // Ignora erro ao encerrar
       }
       this.scanner = null;
     }
@@ -399,7 +438,7 @@ export class AdminResgatarComponent implements OnInit, OnDestroy {
   private async processarIdentificador(identificador: string): Promise<void> {
     this.processando.set(true);
     try {
-      const res = await this.supabase.resgatarCupom(identificador);
+      const res = await this.supabase.resgatarCupom(identificador, this.permitirPosterior());
       this.resultado.set(res);
       if (navigator.vibrate) {
         navigator.vibrate(res.ok ? 80 : [100, 60, 100]);
@@ -421,7 +460,7 @@ export class AdminResgatarComponent implements OnInit, OnDestroy {
   }
 
   formatSeq(seq: number): string {
-    return String(seq).padStart(3, '0');
+    return String(seq).padStart(4, '0');
   }
 
   formatHora(iso?: string | null): string {

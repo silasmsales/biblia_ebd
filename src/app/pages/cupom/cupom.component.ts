@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import QRCode from 'qrcode';
 import { Cupom } from '../../core/models';
 import { SupabaseService } from '../../core/supabase.service';
@@ -8,41 +8,38 @@ import { SupabaseService } from '../../core/supabase.service';
 @Component({
   selector: 'app-cupom',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, RouterLink],
   template: `
     <main class="page-shell">
       <div class="container">
         <header class="brand-header">
           <span class="brand-badge">ADTAg • EBD</span>
-          <h1>Seu Cupom</h1>
+          <h1>Status do Cupom</h1>
         </header>
 
         @if (loading()) {
           <section class="card center-box">
-            <p>Carregando seu cupom...</p>
+            <p>Carregando cupom...</p>
           </section>
         } @else if (naoEncontrado()) {
           <section class="card center-box">
             <p class="error-text">Cupom não encontrado.</p>
+            <a class="btn btn-outline btn-sm" routerLink="/">Voltar</a>
           </section>
         } @else if (cupom(); as c) {
-          <section class="card coupon-card" [class.waitlist]="c.tipo === 'lista_espera'">
+          <section class="card coupon-card" [class.waitlist]="c.tipo === 'posterior'">
             @if (c.status === 'resgatado') {
               <div class="status-pill delivered">✅ Bíblia Entregue</div>
-            } @else if (c.tipo === 'lista_espera') {
-              <div class="status-pill waitlist-pill">📋 Lista de Espera</div>
+            } @else if (c.tipo === 'posterior') {
+              <div class="status-pill waitlist-pill">📋 Retirada Posterior</div>
             } @else {
-              <div class="status-pill ready">🎟️ Cupom Válido para Retirada</div>
+              <div class="status-pill ready">🎟️ Válido para Retirada Hoje</div>
             }
 
             <div class="seq-box">
               <span class="seq-label">Sequencial</span>
               <strong class="seq-number">#{{ formatSeq(c.sequencial) }}</strong>
-            </div>
-
-            <div class="person-info">
-              <p class="person-name">{{ c.nome }}</p>
-              <p class="person-cong">{{ c.congregacao }}</p>
+              <span class="code-text">Código: {{ c.codigo }}</span>
             </div>
 
             @if (qrDataUrl()) {
@@ -51,11 +48,10 @@ import { SupabaseService } from '../../core/supabase.service';
               </div>
             }
 
-            @if (c.tipo === 'lista_espera') {
+            @if (c.tipo === 'posterior' && c.status !== 'resgatado') {
               <div class="notice notice-warning">
-                Os 600 exemplares do evento já foram reservados. Você está na
-                <strong>Lista de Espera</strong> e nossa equipe entrará em contato pelo
-                telefone cadastrado para a entrega posterior.
+                Este cupom pertence ao lote de <strong>Retirada Posterior</strong>. Guarde-o
+                para a próxima entrega de Bíblias.
               </div>
             } @else if (c.status === 'resgatado') {
               <div class="notice notice-success">
@@ -63,14 +59,9 @@ import { SupabaseService } from '../../core/supabase.service';
               </div>
             } @else {
               <div class="notice notice-info">
-                Apresente este QR Code (ou o número <strong>#{{ formatSeq(c.sequencial) }}</strong>)
-                após a EBD para retirar sua Bíblia.
+                Apresente este cupom após a EBD para retirar sua Bíblia.
               </div>
             }
-
-            <button class="btn btn-primary" type="button" (click)="baixarImagem()">
-              Salvar Cupom na Galeria
-            </button>
           </section>
         }
       </div>
@@ -85,6 +76,7 @@ import { SupabaseService } from '../../core/supabase.service';
       .error-text {
         color: var(--danger);
         font-weight: 700;
+        margin-bottom: 14px;
       }
       .coupon-card {
         display: flex;
@@ -132,22 +124,12 @@ import { SupabaseService } from '../../core/supabase.service';
         font-weight: 900;
         color: var(--primary);
       }
-      .person-info {
-        width: 100%;
-        padding: 12px;
-        border-radius: 12px;
-        background: #f8fafc;
-        border: 1px solid var(--border);
-      }
-      .person-name {
-        margin: 0;
-        font-size: 19px;
-        font-weight: 800;
-      }
-      .person-cong {
-        margin: 4px 0 0;
+      .code-text {
+        margin-top: 4px;
+        font-family: monospace;
         font-size: 14px;
         color: var(--muted);
+        font-weight: 700;
       }
       .qr-wrap {
         padding: 12px;
@@ -157,8 +139,8 @@ import { SupabaseService } from '../../core/supabase.service';
       }
       .qr-wrap img {
         display: block;
-        width: 220px;
-        height: 220px;
+        width: 210px;
+        height: 210px;
       }
       .notice {
         width: 100%;
@@ -206,9 +188,8 @@ export class CupomComponent implements OnInit {
         this.naoEncontrado.set(true);
       } else {
         this.cupom.set(data);
-        this.supabase.saveLocalCouponCode(data.codigo);
         const qr = await QRCode.toDataURL(data.codigo, {
-          width: 440,
+          width: 400,
           margin: 1,
           color: { dark: '#0f172a', light: '#ffffff' },
         });
@@ -222,72 +203,6 @@ export class CupomComponent implements OnInit {
   }
 
   formatSeq(seq: number): string {
-    return String(seq).padStart(3, '0');
-  }
-
-  async baixarImagem(): Promise<void> {
-    const c = this.cupom();
-    const qrSrc = this.qrDataUrl();
-    if (!c || !qrSrc) return;
-
-    const canvas = document.createElement('canvas');
-    canvas.width = 640;
-    canvas.height = 820;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, canvas.width, 120);
-
-    ctx.fillStyle = '#ffffff';
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 24px sans-serif';
-    ctx.fillText('ADTAg • EBD', 320, 50);
-    ctx.font = 'bold 30px sans-serif';
-    ctx.fillText(
-      c.tipo === 'lista_espera' ? 'CUPOM — LISTA DE ESPERA' : 'CUPOM DA BÍBLIA',
-      320,
-      92,
-    );
-
-    ctx.fillStyle = '#475569';
-    ctx.font = 'bold 20px sans-serif';
-    ctx.fillText('SEQUENCIAL', 320, 175);
-
-    ctx.fillStyle = '#0f172a';
-    ctx.font = '900 72px sans-serif';
-    ctx.fillText(`#${this.formatSeq(c.sequencial)}`, 320, 245);
-
-    ctx.font = 'bold 30px sans-serif';
-    ctx.fillText(c.nome, 320, 305, 580);
-
-    ctx.fillStyle = '#475569';
-    ctx.font = '22px sans-serif';
-    ctx.fillText(c.congregacao, 320, 340, 580);
-
-    const img = new Image();
-    img.src = qrSrc;
-    await new Promise<void>((resolve) => {
-      img.onload = () => resolve();
-    });
-    ctx.drawImage(img, 140, 375, 360, 360);
-
-    ctx.fillStyle = '#64748b';
-    ctx.font = '18px sans-serif';
-    ctx.fillText(
-      c.tipo === 'lista_espera'
-        ? 'Lista de espera — entraremos em contato para entrega'
-        : 'Apresente este cupom após a EBD',
-      320,
-      780,
-    );
-
-    const link = document.createElement('a');
-    link.download = `cupom-ebd-${this.formatSeq(c.sequencial)}.png`;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
+    return String(seq).padStart(4, '0');
   }
 }
